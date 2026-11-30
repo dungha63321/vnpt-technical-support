@@ -1,0 +1,6 @@
+{
+  "name": "Hệ thống quản lý yêu cầu hỗ trợ kỹ thuật viễn thông - VNPT Kiến An",
+  "description": "Hệ thống tiếp nhận, quản lý, phân công và theo dõi xử lý sự cố kỹ thuật viễn thông (Internet, Wi-Fi, Modem, Router) tại VNPT Kiến An.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
