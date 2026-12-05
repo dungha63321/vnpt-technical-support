@@ -57,7 +57,10 @@ export const TicketStatusBadge: React.FC<{ status: TicketStatus; overdue?: boole
     },
   };
 
-  const current = styles[status];
+  const current = styles[status] ?? {
+  cls: 'bg-slate-100 text-slate-700 border-slate-200',
+  icon: <AlertCircle className="w-3.5 h-3.5 shrink-0" />,
+};
 
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -96,7 +99,10 @@ export const PriorityBadge: React.FC<{ priority: TicketPriority }> = ({ priority
       icon: <AlertTriangle className="w-3 h-3 shrink-0" />,
     },
   };
-  const item = map[priority];
+  const item = map[priority] ?? {
+  cls: 'text-slate-600 bg-slate-50 border-slate-200',
+  icon: <AlertCircle className="w-3 h-3 shrink-0" />,
+};
   return (
     <span
       className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border whitespace-nowrap ${item.cls}`}
