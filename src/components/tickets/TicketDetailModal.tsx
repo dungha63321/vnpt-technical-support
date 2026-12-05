@@ -76,33 +76,36 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
   const isCustomer = currentUser.role === 'customer';
   const overdue = isTicketOverdue(ticket);
 
-  const handleAssign = () => {
-    if (!selectedTechId) return;
-    assignTechnician(ticket.id, selectedTechId);
-  };
+  const handleAssign = async () => {
+  if (!selectedTechId) return;
+  await assignTechnician(ticket.id, selectedTechId);
+};
 
-  const handleSaveProgress = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateTicketProgress(ticket.id, {
-      status: nextStatus,
-      note:
-        progressNote.trim() ||
-        `Cập nhật thông tin xử lý và trạng thái "${nextStatus}".`,
-      staffNote: staffNote.trim(),
-      rootCause: rootCause.trim(),
-      resolutionPlan: resolutionPlan.trim(),
-      resultSummary: resultSummary.trim(),
-    });
-    setProgressNote('');
-  };
+const handleSaveProgress = async (e: React.FormEvent) => {
+  e.preventDefault();
 
-  const handleRatingSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    rateTicket(ticket.id, {
-      score: ratingScore,
-      comment: ratingComment.trim() || 'Hài lòng với chất lượng hỗ trợ.',
-    });
-  };
+  await updateTicketProgress(ticket.id, {
+    status: nextStatus,
+    note:
+      progressNote.trim() ||
+      `Cập nhật thông tin xử lý và trạng thái "${nextStatus}".`,
+    staffNote: staffNote.trim(),
+    rootCause: rootCause.trim(),
+    resolutionPlan: resolutionPlan.trim(),
+    resultSummary: resultSummary.trim(),
+  });
+
+  setProgressNote('');
+};
+
+  const handleRatingSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  await rateTicket(ticket.id, {
+    score: ratingScore,
+    comment: ratingComment.trim() || 'Hài lòng với chất lượng hỗ trợ.',
+  });
+};
 
   return (
     <>
@@ -118,7 +121,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
               {isAdmin && ticket.status === 'Chờ tiếp nhận' && (
                 <button
                   type="button"
-                  onClick={() => receiveTicket(ticket.id)}
+                  onClick={async () => {
+  try {
+    await receiveTicket(ticket.id);
+  } catch {}
+}}
                   className="px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors"
                 >
                   Tiếp nhận yêu cầu
@@ -501,10 +508,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticket, on
       <ConfirmDialog
         isOpen={cancelConfirmOpen}
         onClose={() => setCancelConfirmOpen(false)}
-        onConfirm={() => {
-          cancelTicket(ticket.id, 'Yêu cầu được hủy bởi Quản trị viên.');
-          onClose();
-        }}
+       onConfirm={async () => {
+  try {
+    await cancelTicket(ticket.id, 'Yêu cầu được hủy bởi Quản trị viên.');
+    onClose();
+  } catch {}
+}}
         title="Xác nhận hủy yêu cầu"
         message={`Bạn có chắc chắn muốn hủy yêu cầu ${ticket.code} của khách hàng ${ticket.customerName}?`}
         confirmLabel="Xác nhận hủy"

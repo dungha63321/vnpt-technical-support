@@ -127,33 +127,51 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSwitchToLogin }) =
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+
+
+      const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
 
-    const result = registerCustomer({
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      username: username.trim(),
-      password,
-      address: address.trim(),
-      autoLogin: autoLoginAfterRegister,
-    });
+    try {
+      const result = await registerCustomer({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        username: username.trim(),
+        password,
+        address: address.trim(),
+        autoLogin: autoLoginAfterRegister,
+      });
 
-    if (!result.ok) {
-      if (result.errorField && result.error) {
-        setErrors((prev) => ({ ...prev, [result.errorField!]: result.error }));
+      if (!result.ok) {
+        if (result.errorField && result.error) {
+          setErrors((prev) => ({
+            ...prev,
+            [result.errorField!]: result.error,
+          }));
+        } else if (result.error) {
+          setErrors((prev) => ({
+            ...prev,
+            username: result.error,
+          }));
+        }
+        return;
       }
-      return;
-    }
 
-    if (!autoLoginAfterRegister) {
-      setRegisteredSuccess(true);
-      onSwitchToLogin(
-        username.trim(),
-        `Đăng ký thành công tài khoản @${username.trim()} (Khách hàng). Bạn có thể đăng nhập ngay bên dưới.`
-      );
+      if (!autoLoginAfterRegister) {
+        setRegisteredSuccess(true);
+        onSwitchToLogin(
+          username.trim(),
+          `Đăng ký thành công tài khoản @${username.trim()} (Khách hàng). Bạn có thể đăng nhập ngay bên dưới.`
+        );
+      }
+    } catch (error) {
+      console.error('Lỗi đăng ký:', error);
+      setErrors((prev) => ({
+        ...prev,
+        username: 'Không thể đăng ký tài khoản. Vui lòng thử lại.',
+      }));
     }
   };
 

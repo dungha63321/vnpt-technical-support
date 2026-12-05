@@ -70,31 +70,41 @@ export const AccountsPage: React.FC = () => {
     setFormOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+    const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim() || !fullName.trim() || !email.trim() || !password) {
-      setFormError('Vui lòng nhập đầy đủ tên đăng nhập, họ tên, email và mật khẩu.');
+
+    if (
+      !username.trim() ||
+      !fullName.trim() ||
+      !email.trim() ||
+      (!editingAcc && !password.trim())
+    ) {
+      setFormError(
+        'Vui lòng nhập đầy đủ tên đăng nhập, họ tên, email và mật khẩu.'
+      );
       return;
     }
+
     if (editingAcc) {
-      updateAccount(editingAcc.id, {
+      await updateAccount(editingAcc.id, {
         username: username.trim(),
         fullName: fullName.trim(),
         email: email.trim(),
-        password,
+        password: password.trim(),
         role,
         status,
       });
     } else {
-      addAccount({
+      await addAccount({
         username: username.trim(),
         fullName: fullName.trim(),
         email: email.trim(),
-        password,
+        password: password.trim(),
         role,
         status,
       });
     }
+
     setFormOpen(false);
   };
 
@@ -158,12 +168,12 @@ export const AccountsPage: React.FC = () => {
                 <button
                   type="button"
                   title={a.status === 'Hoạt động' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-                  onClick={() =>
-                    toggleAccountStatus(
-                      a.id,
-                      a.status === 'Hoạt động' ? 'Đã khóa' : 'Hoạt động'
-                    )
-                  }
+                  onClick={async () =>
+  await toggleAccountStatus(
+    a.id,
+    a.status === 'Hoạt động' ? 'Đã khóa' : 'Hoạt động'
+  )
+}
                   className={`p-1.5 rounded-lg transition-colors ${
                     a.status === 'Hoạt động'
                       ? 'text-amber-600 hover:bg-amber-50'
@@ -341,9 +351,12 @@ export const AccountsPage: React.FC = () => {
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) deleteAccount(deleteTarget.id);
-        }}
+       onConfirm={async () => {
+  if (deleteTarget) {
+    await deleteAccount(deleteTarget.id);
+    setDeleteTarget(null);
+  }
+}}
         title="Xác nhận xóa tài khoản"
         message={`Bạn có chắc muốn xóa tài khoản @${deleteTarget?.username} (${deleteTarget?.fullName})?`}
       />

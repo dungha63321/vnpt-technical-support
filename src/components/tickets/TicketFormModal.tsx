@@ -55,6 +55,7 @@ export const TicketFormModal: React.FC<TicketFormModalProps> = ({
   const [technicianId, setTechnicianId] = useState('');
   const [staffNote, setStaffNote] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,23 +90,30 @@ export const TicketFormModal: React.FC<TicketFormModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customerId) {
-      setError('Vui lòng chọn khách hàng.');
-      return;
-    }
-    if (!address.trim()) {
-      setError('Vui lòng nhập địa chỉ cần hỗ trợ.');
-      return;
-    }
-    if (!description.trim()) {
-      setError('Vui lòng mô tả chi tiết sự cố.');
-      return;
-    }
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
 
+  if (!customerId) {
+    setError('Vui lòng chọn khách hàng.');
+    return;
+  }
+
+  if (!address.trim()) {
+    setError('Vui lòng nhập địa chỉ cần hỗ trợ.');
+    return;
+  }
+
+  if (!description.trim()) {
+    setError('Vui lòng mô tả chi tiết sự cố.');
+    return;
+  }
+
+  setLoading(true);
+  setError('');
+
+  try {
     if (editingTicket) {
-      updateTicketInfo(editingTicket.id, {
+      await updateTicketInfo(editingTicket.id, {
         serviceType,
         incidentType,
         priority,
@@ -114,7 +122,7 @@ export const TicketFormModal: React.FC<TicketFormModalProps> = ({
         staffNote: staffNote.trim(),
       });
     } else {
-      createTicket({
+      await createTicket({
         customerId,
         serviceType,
         incidentType,
@@ -124,8 +132,18 @@ export const TicketFormModal: React.FC<TicketFormModalProps> = ({
         technicianId: technicianId || undefined,
       });
     }
+
     onClose();
-  };
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : 'Không thể lưu yêu cầu hỗ trợ. Vui lòng thử lại.'
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <Modal
@@ -148,12 +166,17 @@ export const TicketFormModal: React.FC<TicketFormModalProps> = ({
             Hủy bỏ
           </button>
           <button
-            type="submit"
-            form="ticket-form"
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
-          >
-            {editingTicket ? 'Lưu thay đổi' : 'Gửi yêu cầu'}
-          </button>
+  type="submit"
+  form="ticket-form"
+  disabled={loading}
+  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+>
+  {loading
+    ? 'Đang lưu...'
+    : editingTicket
+    ? 'Lưu thay đổi'
+    : 'Gửi yêu cầu'}
+</button>
         </>
       }
     >

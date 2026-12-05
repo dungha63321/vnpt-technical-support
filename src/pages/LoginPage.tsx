@@ -25,26 +25,44 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [remember, setRemember] = useState(savedRemember.remember);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!identifier.trim() || !password) {
-      setError('Vui lòng nhập đầy đủ tên đăng nhập/email và mật khẩu.');
-      return;
-    }
-    const res = login(identifier, password, remember);
+ const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  if (!identifier.trim() || !password) {
+    setError('Vui lòng nhập đầy đủ tên đăng nhập/email và mật khẩu.');
+    return;
+  }
+
+  try {
+    const res = await login(identifier, password, remember);
+
     if (!res.ok) {
       setError(res.error || 'Đăng nhập không thành công.');
     } else {
       setError('');
     }
-  };
+  } catch (error) {
+    console.error('Lỗi đăng nhập:', error);
+    setError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+  }
+};
 
-  const handleQuickDemo = (email: string) => {
-    setIdentifier(email);
-    setPassword('123456');
-    setError('');
-    login(email, '123456', true);
-  };
+const handleQuickDemo = async (email: string) => {
+  setIdentifier(email);
+  setPassword('123456');
+  setError('');
+
+  try {
+    const res = await login(email, '123456', true);
+
+    if (!res.ok) {
+      setError(res.error || 'Đăng nhập không thành công.');
+    }
+  } catch (error) {
+    console.error('Lỗi đăng nhập demo:', error);
+    setError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+  }
+};
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">

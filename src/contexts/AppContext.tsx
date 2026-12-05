@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+﻿import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { storageService } from '../services/storageService';
 import {
   AccountStatus,
@@ -30,8 +30,12 @@ interface AppContextValue {
   notifications: NotificationItem[];
   toasts: ToastMessage[];
 
-  login: (identifier: string, password: string, remember: boolean) => { ok: boolean; error?: string };
-  registerCustomer: (payload: {
+  login: (
+  identifier: string,
+  password: string,
+  remember: boolean
+) => Promise<{ ok: boolean; error?: string }>;
+    registerCustomer: (payload: {
     fullName: string;
     phone: string;
     email: string;
@@ -39,7 +43,12 @@ interface AppContextValue {
     password: string;
     address: string;
     autoLogin?: boolean;
-  }) => { ok: boolean; errorField?: 'username' | 'email'; error?: string; account?: UserAccount };
+  }) => Promise<{
+    ok: boolean;
+    errorField?: 'username' | 'email';
+    error?: string;
+    account?: UserAccount;
+  }>;
   logout: () => void;
   showToast: (type: ToastMessage['type'], title: string, message?: string) => void;
   dismissToast: (id: string) => void;
@@ -53,37 +62,44 @@ interface AppContextValue {
     description: string;
     address?: string;
     technicianId?: string;
-  }) => Ticket;
-  updateTicketInfo: (
-    ticketId: string,
-    updates: Partial<
-      Pick<
-        Ticket,
-        | 'priority'
-        | 'incidentType'
-        | 'serviceType'
-        | 'description'
-        | 'address'
-        | 'staffNote'
-        | 'rootCause'
-        | 'resolutionPlan'
-        | 'resultSummary'
-      >
+  }) => Promise<Ticket>;
+updateTicketInfo: (
+  ticketId: string,
+  updates: Partial<
+    Pick<
+      Ticket,
+      | 'priority'
+      | 'incidentType'
+      | 'serviceType'
+      | 'description'
+      | 'address'
+      | 'staffNote'
+      | 'rootCause'
+      | 'resolutionPlan'
+      | 'resultSummary'
     >
-  ) => void;
-  receiveTicket: (ticketId: string) => void;
-  assignTechnician: (ticketId: string, technicianId: string, note?: string) => void;
-  updateTicketProgress: (
-    ticketId: string,
-    payload: {
-      status: TicketStatus;
-      note: string;
-      staffNote?: string;
-      rootCause?: string;
-      resolutionPlan?: string;
-      resultSummary?: string;
-    }
-  ) => void;
+  >
+) => Promise<void>;
+
+receiveTicket: (ticketId: string) => Promise<void>;
+
+assignTechnician: (
+  ticketId: string,
+  technicianId: string,
+  note?: string
+) => Promise<void>;
+
+updateTicketProgress: (
+  ticketId: string,
+  payload: {
+    status: TicketStatus;
+    note: string;
+    staffNote?: string;
+    rootCause?: string;
+    resolutionPlan?: string;
+    resultSummary?: string;
+  }
+) => Promise<void>;
   cancelTicket: (ticketId: string, reason: string) => void;
   deleteTicket: (ticketId: string) => void;
   rateTicket: (ticketId: string, rating: Omit<TicketRating, 'ratedAt'>) => void;
@@ -94,28 +110,26 @@ interface AppContextValue {
   deleteCustomer: (id: string) => void;
 
   // Technician operations
-  addTechnician: (tech: Omit<Technician, 'id' | 'employeeCode' | 'completedHistoricalCount'>) => void;
-  updateTechnician: (id: string, updates: Partial<Technician>) => void;
-  deleteTechnician: (id: string) => void;
-
+ addTechnician: (tech: Omit<Technician, 'id' | 'employeeCode' | 'completedHistoricalCount'>) => Promise<void>;
+updateTechnician: (id: string, updates: Partial<Technician>) => Promise<void>;
+deleteTechnician: (id: string) => Promise<void>;
   // Equipment operations
-  addEquipment: (eq: Omit<Equipment, 'id' | 'code'>) => void;
-  updateEquipment: (id: string, updates: Partial<Equipment>) => void;
+  addEquipment: (eq: Omit<Equipment, 'id' | 'code'>) => Promise<void>;
+updateEquipment: (id: string, updates: Partial<Equipment>) => Promise<void>;
   allocateEquipment: (equipmentId: string, customerId: string) => void;
   reclaimEquipment: (equipmentId: string) => void;
-  deleteEquipment: (id: string) => void;
+  deleteEquipment: (id: string) => Promise<void>;
 
   // Account operations
-  addAccount: (acc: Omit<UserAccount, 'id' | 'createdAt'>) => void;
-  updateAccount: (id: string, updates: Partial<UserAccount>) => void;
-  toggleAccountStatus: (id: string, nextStatus: AccountStatus) => void;
-  deleteAccount: (id: string) => void;
-
+    addAccount: (acc: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<void>;
+  updateAccount: (id: string, updates: Partial<UserAccount>) => Promise<void>;
+  toggleAccountStatus: (id: string, nextStatus: AccountStatus) => Promise<void>;
+  deleteAccount: (id: string) => Promise<void>;
   // Notifications
   userNotifications: NotificationItem[];
   unreadCount: number;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
 
   resetDemoData: () => void;
 }
@@ -138,43 +152,107 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activePage, setActivePage] = useState<AppPage>('dashboard');
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
-  const [tickets, setTickets] = useState<Ticket[]>(() => storageService.getTickets());
-  const [customers, setCustomers] = useState<Customer[]>(() => storageService.getCustomers());
-  const [technicians, setTechnicians] = useState<Technician[]>(() =>
-    storageService.getTechnicians()
-  );
-  const [equipmentList, setEquipmentList] = useState<Equipment[]>(() =>
-    storageService.getEquipment()
-  );
-  const [accounts, setAccounts] = useState<UserAccount[]>(() => storageService.getAccounts());
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    storageService.getNotifications()
-  );
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [equipmentList, setEquipmentList] = useState<Equipment[]>([]);
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  useEffect(() => {
+  const loadCustomers = async () => {
+    try {
+      const response = await fetch('http://localhost:5000/api/customers');
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể tải danh sách khách hàng');
+      }
+
+      setCustomers(result.data);
+    } catch (error) {
+      console.error('Lỗi tải danh sách khách hàng:', error);
+    }
+  };
+
+loadCustomers();
+}, []);
+  // Tải danh sách phiếu hỗ trợ từ SQL Server
+  useEffect(() => {
+    const loadTickets = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/tickets');
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải danh sách phiếu hỗ trợ');
+        }
+
+        setTickets(result.data);
+      } catch (error) {
+        console.error('Lỗi tải danh sách phiếu hỗ trợ:', error);
+      }
+    };
+
+    loadTickets();
+  }, []);
+  // Tải danh sách thiết bị từ SQL Server
+useEffect(() => {
+  const loadEquipment = async () => {
+    try {
+      const response = await fetch('http://localhost:5000/api/equipment');
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể tải danh sách thiết bị');
+      }
+
+      setEquipmentList(result.data);
+    } catch (error) {
+      console.error('Lỗi tải danh sách thiết bị:', error);
+    }
+  };
+
+  loadEquipment();
+}, []);
 
   useEffect(() => {
-    storageService.saveTickets(tickets);
-  }, [tickets]);
+  const fetchAccounts = async () => {
+    try {
+      const response = await fetch('http://localhost:5000/api/users');
+      const result = await response.json();
 
-  useEffect(() => {
-    storageService.saveCustomers(customers);
-  }, [customers]);
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể tải danh sách tài khoản');
+      }
 
-  useEffect(() => {
-    storageService.saveTechnicians(technicians);
-  }, [technicians]);
+      setAccounts(result.data);
+    } catch (error) {
+      console.error('Lỗi tải danh sách tài khoản:', error);
+    }
+  };
 
+  fetchAccounts();
+}, []);
+  // Tải danh sách thông báo từ SQL Server
   useEffect(() => {
-    storageService.saveEquipment(equipmentList);
-  }, [equipmentList]);
+    const loadNotifications = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/notifications');
+        const result = await response.json();
 
-  useEffect(() => {
-    storageService.saveAccounts(accounts);
-  }, [accounts]);
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải thông báo');
+        }
 
-  useEffect(() => {
-    storageService.saveNotifications(notifications);
-  }, [notifications]);
+        setNotifications(result.data);
+      } catch (error) {
+        console.error('Lỗi tải thông báo:', error);
+      }
+    };
+
+    loadNotifications();
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -192,48 +270,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const pushNotification = useCallback(
-    (notif: Omit<NotificationItem, 'id' | 'createdAt' | 'isRead'>) => {
+    async (notif: Omit<NotificationItem, 'id' | 'createdAt' | 'isRead'>) => {
       const newNotif: NotificationItem = {
         ...notif,
         id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         createdAt: getNowIso(),
         isRead: false,
       };
+
+      const response = await fetch('http://localhost:5000/api/notifications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(newNotif),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể lưu thông báo');
+      }
+
       setNotifications((prev) => [newNotif, ...prev]);
     },
     []
   );
 
   const login = useCallback(
-    (identifier: string, password: string, remember: boolean) => {
-      const cleanId = identifier.trim().toLowerCase();
-      const matched = accounts.find(
-        (acc) =>
-          (acc.email.toLowerCase() === cleanId || acc.username.toLowerCase() === cleanId) &&
-          acc.password === password
-      );
-      if (!matched) {
-        return { ok: false, error: 'Tên đăng nhập/Email hoặc mật khẩu không chính xác.' };
-      }
-      if (matched.status === 'Đã khóa') {
+  async (identifier: string, password: string, remember: boolean) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/users/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          identifier: identifier.trim(),
+          password,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
         return {
           ok: false,
-          error: 'Tài khoản này đang bị tạm khóa. Vui lòng liên hệ Quản trị viên VNPT Kiến An.',
+          error: result.message || 'Tên đăng nhập/Email hoặc mật khẩu không chính xác.',
         };
       }
+
+      const matched: UserAccount = result.data;
+
       storageService.saveRememberedCredentials(identifier.trim(), remember);
       storageService.saveSession(matched);
+
       setCurrentUser(matched);
       setActivePage('dashboard');
       setSelectedTicketId(null);
-      showToast('success', 'Đăng nhập thành công', `Chào mừng ${matched.fullName} quay trở lại.`);
-      return { ok: true };
-    },
-    [accounts, showToast]
-  );
 
-  const registerCustomer = useCallback(
-    (payload: {
+      showToast(
+        'success',
+        'Đăng nhập thành công',
+        `Chào mừng ${matched.fullName} quay trở lại.`
+      );
+
+      return { ok: true };
+    } catch (error) {
+      console.error('Lỗi đăng nhập:', error);
+
+      return {
+        ok: false,
+        error: 'Không thể kết nối máy chủ. Vui lòng kiểm tra backend.',
+      };
+    }
+  },
+  [showToast]
+);
+
+      const registerCustomer = useCallback(
+    async (payload: {
       fullName: string;
       phone: string;
       email: string;
@@ -242,92 +358,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       address: string;
       autoLogin?: boolean;
     }) => {
-      const cleanUsername = payload.username.trim().toLowerCase();
-      const cleanEmail = payload.email.trim().toLowerCase();
+      try {
+        const response = await fetch('http://localhost:5000/api/users/register', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            fullName: payload.fullName.trim(),
+            phone: payload.phone.trim(),
+            email: payload.email.trim(),
+            username: payload.username.trim(),
+            password: payload.password,
+            address: payload.address.trim(),
+          }),
+        });
 
-      if (accounts.some((acc) => acc.username.toLowerCase() === cleanUsername)) {
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          return {
+            ok: false,
+            errorField: result.errorField,
+            error: result.message || 'Đăng ký tài khoản không thành công.',
+          };
+        }
+
+        const newCustomer: Customer = result.data.customer;
+        const newAccount: UserAccount = result.data.account;
+
+        setCustomers((prev) => [newCustomer, ...prev]);
+        setAccounts((prev) => [newAccount, ...prev]);
+
+        await pushNotification({
+          type: 'new_ticket',
+          title: `Khách hàng mới đăng ký: ${newCustomer.fullName}`,
+          message: `Tài khoản @${newAccount.username} (${newCustomer.code}) vừa được tạo từ cổng khách hàng.`,
+          targetRoles: ['admin'],
+        });
+
+        if (payload.autoLogin) {
+          storageService.saveRememberedCredentials(newAccount.username, true);
+          storageService.saveSession(newAccount);
+          setCurrentUser(newAccount);
+          setActivePage('dashboard');
+          setSelectedTicketId(null);
+
+          showToast(
+            'success',
+            'Đăng ký & đăng nhập thành công',
+            `Chào mừng ${newAccount.fullName} đến với cổng hỗ trợ VNPT Kiến An.`
+          );
+        } else {
+          showToast(
+            'success',
+            'Đăng ký tài khoản thành công',
+            `Tài khoản @${newAccount.username} đã sẵn sàng để đăng nhập.`
+          );
+        }
+
+        return { ok: true, account: newAccount };
+      } catch (error) {
+        console.error('Lỗi đăng ký tài khoản:', error);
+
         return {
           ok: false,
-          errorField: 'username' as const,
-          error: 'Tên đăng nhập này đã tồn tại trong hệ thống.',
+          error: 'Không thể kết nối máy chủ. Vui lòng thử lại.',
         };
       }
-
-      if (
-        accounts.some((acc) => acc.email.toLowerCase() === cleanEmail) ||
-        customers.some((c) => c.email.toLowerCase() === cleanEmail)
-      ) {
-        return {
-          ok: false,
-          errorField: 'email' as const,
-          error: 'Email này đã được đăng ký trước đó.',
-        };
-      }
-
-      const nowIso = getNowIso();
-      const today = nowIso.slice(0, 10);
-      const nextNum = String(customers.length + 1).padStart(3, '0');
-      const newCustId = `cust-${Date.now()}`;
-
-      const newCustomer: Customer = {
-        id: newCustId,
-        code: `KH-KA${nextNum}`,
-        fullName: payload.fullName.trim(),
-        phone: payload.phone.trim(),
-        email: payload.email.trim(),
-        address: payload.address.trim(),
-        servicePackage: 'Gói tiêu chuẩn (Đăng ký trực tuyến)',
-        serviceStatus: 'Đang hoạt động',
-        registeredAt: today,
-      };
-
-      // Public registration strictly assigns the 'customer' role
-      const newAccount: UserAccount = {
-        id: `acc-cust-${Date.now()}`,
-        username: payload.username.trim(),
-        fullName: payload.fullName.trim(),
-        email: payload.email.trim(),
-        password: payload.password,
-        role: 'customer',
-        status: 'Hoạt động',
-        createdAt: today,
-        linkedEntityId: newCustId,
-      };
-
-      setCustomers((prev) => [newCustomer, ...prev]);
-      setAccounts((prev) => [newAccount, ...prev]);
-
-      pushNotification({
-        type: 'new_ticket',
-        title: `Khách hàng mới đăng ký: ${newCustomer.fullName}`,
-        message: `Tài khoản @${newAccount.username} (${newCustomer.code}) vừa được tạo từ cổng khách hàng.`,
-        targetRoles: ['admin'],
-      });
-
-      if (payload.autoLogin) {
-        storageService.saveRememberedCredentials(newAccount.username, true);
-        storageService.saveSession(newAccount);
-        setCurrentUser(newAccount);
-        setActivePage('dashboard');
-        setSelectedTicketId(null);
-        showToast(
-          'success',
-          'Đăng ký & đăng nhập thành công',
-          `Chào mừng ${newAccount.fullName} đến với cổng hỗ trợ VNPT Kiến An.`
-        );
-      } else {
-        showToast(
-          'success',
-          'Đăng ký tài khoản thành công',
-          `Tài khoản @${newAccount.username} đã sẵn sàng để đăng nhập.`
-        );
-      }
-
-      return { ok: true, account: newAccount };
     },
-    [accounts, customers, pushNotification, showToast]
+    [pushNotification, showToast]
   );
-
   const logout = useCallback(() => {
     storageService.saveSession(null);
     setCurrentUser(null);
@@ -347,530 +448,1046 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [currentUser]);
 
   const createTicket = useCallback(
-    (payload: {
-      customerId: string;
-      serviceType: Ticket['serviceType'];
-      incidentType: Ticket['incidentType'];
-      priority: TicketPriority;
-      description: string;
-      address?: string;
-      technicianId?: string;
-    }) => {
-      const customer = customers.find((c) => c.id === payload.customerId);
-      const tech = payload.technicianId
-        ? technicians.find((t) => t.id === payload.technicianId)
-        : undefined;
-      const nowIso = getNowIso();
-      const slaHours =
-        payload.priority === 'Khẩn cấp'
-          ? 6
-          : payload.priority === 'Cao'
-          ? 12
-          : payload.priority === 'Trung bình'
-          ? 24
-          : 48;
-      const dueDate = new Date(Date.now() + slaHours * 3600 * 1000);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const slaIso = `${dueDate.getFullYear()}-${pad(dueDate.getMonth() + 1)}-${pad(
-        dueDate.getDate()
-      )}T${pad(dueDate.getHours())}:${pad(dueDate.getMinutes())}:00`;
+  async (payload: {
+    customerId: string;
+    serviceType: Ticket['serviceType'];
+    incidentType: Ticket['incidentType'];
+    priority: TicketPriority;
+    description: string;
+    address?: string;
+    technicianId?: string;
+  }): Promise<Ticket> => {
+    const customer = customers.find((c) => c.id === payload.customerId);
 
-      const nextNum = tickets.length + 101;
-      const code = `YC-2026-0${nextNum}`;
-      const actor = getActorMeta();
+    if (!customer) {
+      throw new Error('Không tìm thấy khách hàng được chọn.');
+    }
 
-      const initialStatus: TicketStatus = tech ? 'Đã phân công' : 'Chờ tiếp nhận';
-      const timeline = [
-        {
-          id: `tl-${Date.now()}-1`,
-          timestamp: nowIso,
-          status: 'Chờ tiếp nhận' as TicketStatus,
-          actorName: actor.name,
-          actorRole: actor.role,
-          note: 'Tạo yêu cầu hỗ trợ kỹ thuật mới.',
-        },
-      ];
-      if (tech) {
-        timeline.push({
-          id: `tl-${Date.now()}-2`,
-          timestamp: nowIso,
-          status: 'Đã phân công',
-          actorName: actor.name,
-          actorRole: actor.role,
-          note: `Phân công trực tiếp cho kỹ thuật viên ${tech.fullName}.`,
-        });
-      }
+    const tech = payload.technicianId
+      ? technicians.find((t) => t.id === payload.technicianId)
+      : undefined;
 
-      const newTicket: Ticket = {
-        id: `tkt-${Date.now()}`,
-        code,
+    const nowIso = getNowIso();
+
+    const slaHours =
+      payload.priority === 'Khẩn cấp'
+        ? 6
+        : payload.priority === 'Cao'
+        ? 12
+        : payload.priority === 'Trung bình'
+        ? 24
+        : 48;
+
+    const dueDate = new Date(Date.now() + slaHours * 3600 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    const slaIso = `${dueDate.getFullYear()}-${pad(dueDate.getMonth() + 1)}-${pad(
+      dueDate.getDate()
+    )}T${pad(dueDate.getHours())}:${pad(dueDate.getMinutes())}:00`;
+
+    const actor = getActorMeta();
+
+    const initialStatus: TicketStatus = tech ? 'Đã phân công' : 'Chờ tiếp nhận';
+
+    const timeline = [
+      {
+        id: `tl-${Date.now()}-1`,
+        timestamp: nowIso,
+        status: 'Chờ tiếp nhận' as TicketStatus,
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: 'Tạo yêu cầu hỗ trợ kỹ thuật mới.',
+      },
+    ];
+
+    if (tech) {
+      timeline.push({
+        id: `tl-${Date.now()}-2`,
+        timestamp: nowIso,
+        status: 'Đã phân công',
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: `Phân công trực tiếp cho kỹ thuật viên ${tech.fullName}.`,
+      });
+    }
+
+    const address =
+      payload.address || customer.address || 'Quận Kiến An, Hải Phòng';
+
+    const response = await fetch('http://localhost:5000/api/tickets', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
         customerId: payload.customerId,
-        customerName: customer?.fullName ?? actor.name,
-        customerPhone: customer?.phone ?? '—',
-        address: payload.address || customer?.address || 'Quận Kiến An, Hải Phòng',
         serviceType: payload.serviceType,
         incidentType: payload.incidentType,
+        priority: payload.priority,
         description: payload.description,
-        createdAt: nowIso,
-        slaDueAt: slaIso,
+        address,
         technicianId: tech?.id,
         technicianName: tech?.fullName,
-        priority: payload.priority,
         status: initialStatus,
+        createdAt: nowIso,
+        slaDueAt: slaIso,
         timeline,
+      }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Không thể tạo yêu cầu hỗ trợ.');
+    }
+
+    const newTicket: Ticket = {
+      id: result.data.id,
+      code: result.data.code,
+      customerId: payload.customerId,
+      customerName: customer.fullName,
+      customerPhone: customer.phone ?? '—',
+      address,
+      serviceType: payload.serviceType,
+      incidentType: payload.incidentType,
+      description: payload.description,
+      createdAt: nowIso,
+      slaDueAt: slaIso,
+      technicianId: tech?.id,
+      technicianName: tech?.fullName,
+      priority: payload.priority,
+      status: initialStatus,
+      timeline,
+    };
+
+    setTickets((prev) => [newTicket, ...prev]);
+
+    await pushNotification({
+      type: tech ? 'assigned' : 'new_ticket',
+      title: tech
+        ? `Yêu cầu mới ${newTicket.code} đã phân công`
+        : `Có yêu cầu hỗ trợ mới ${newTicket.code}`,
+      message: `${newTicket.customerName} - ${newTicket.incidentType}`,
+      ticketId: newTicket.id,
+      targetRoles: tech ? ['admin', 'technician'] : ['admin'],
+      targetEntityId: tech?.id,
+    });
+
+    showToast(
+      'success',
+      'Đã tạo yêu cầu hỗ trợ',
+      `Mã yêu cầu ${newTicket.code} đã được ghi nhận.`
+    );
+
+    return newTicket;
+  },
+  [customers, technicians, getActorMeta, pushNotification, showToast]
+);
+const updateTicketInfo = useCallback(
+  async (
+    ticketId: string,
+    updates: Partial<
+      Pick<
+        Ticket,
+        | 'priority'
+        | 'incidentType'
+        | 'serviceType'
+        | 'description'
+        | 'address'
+        | 'staffNote'
+        | 'rootCause'
+        | 'resolutionPlan'
+        | 'resultSummary'
+      >
+    >
+  ): Promise<void> => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể cập nhật yêu cầu.');
+      }
+
+      setTickets((prev) =>
+        prev.map((ticket) =>
+          ticket.id === ticketId ? { ...ticket, ...updates } : ticket
+        )
+      );
+
+      showToast('success', 'Đã cập nhật yêu cầu hỗ trợ');
+    } catch (error) {
+      showToast(
+        'error',
+        'Cập nhật thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [showToast]
+);
+
+const receiveTicket = useCallback(
+  async (ticketId: string): Promise<void> => {
+    try {
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket) throw new Error('Không tìm thấy yêu cầu hỗ trợ.');
+
+      const actor = getActorMeta();
+      const nowIso = getNowIso();
+
+      const timelineEntry = {
+        id: `tl-${Date.now()}`,
+        timestamp: nowIso,
+        status: 'Đã tiếp nhận' as TicketStatus,
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: 'Đã tiếp nhận yêu cầu và kiểm tra thông tin thuê bao.',
       };
 
-      setTickets((prev) => [newTicket, ...prev]);
-
-      pushNotification({
-        type: tech ? 'assigned' : 'new_ticket',
-        title: tech ? `Yêu cầu mới ${code} đã phân công` : `Có yêu cầu hỗ trợ mới ${code}`,
-        message: `${newTicket.customerName} - ${newTicket.incidentType}`,
-        ticketId: newTicket.id,
-        targetRoles: tech ? ['admin', 'technician'] : ['admin'],
-        targetEntityId: tech?.id,
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: { status: 'Đã tiếp nhận' },
+          timelineEntry,
+        }),
       });
+      const result = await response.json();
 
-      showToast('success', 'Đã tạo yêu cầu hỗ trợ', `Mã yêu cầu ${code} đã được ghi nhận.`);
-      return newTicket;
-    },
-    [customers, technicians, tickets.length, getActorMeta, pushNotification, showToast]
-  );
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể tiếp nhận yêu cầu.');
+      }
 
-  const updateTicketInfo = useCallback(
-    (
-      ticketId: string,
-      updates: Partial<
-        Pick<
-          Ticket,
-          | 'priority'
-          | 'incidentType'
-          | 'serviceType'
-          | 'description'
-          | 'address'
-          | 'staffNote'
-          | 'rootCause'
-          | 'resolutionPlan'
-          | 'resultSummary'
-        >
-      >
-    ) => {
       setTickets((prev) =>
-        prev.map((t) => (t.id === ticketId ? { ...t, ...updates } : t))
+        prev.map((t) =>
+          t.id === ticketId
+            ? { ...t, status: 'Đã tiếp nhận', timeline: [...t.timeline, timelineEntry] }
+            : t
+        )
       );
-      showToast('success', 'Đã cập nhật thông tin yêu cầu');
-    },
-    [showToast]
-  );
 
-  const receiveTicket = useCallback(
-    (ticketId: string) => {
-      const actor = getActorMeta();
-      const nowIso = getNowIso();
-      setTickets((prev) =>
-        prev.map((t) => {
-          if (t.id !== ticketId) return t;
-          return {
-            ...t,
-            status: 'Đã tiếp nhận',
-            timeline: [
-              ...t.timeline,
-              {
-                id: `tl-${Date.now()}`,
-                timestamp: nowIso,
-                status: 'Đã tiếp nhận',
-                actorName: actor.name,
-                actorRole: actor.role,
-                note: 'Đã tiếp nhận yêu cầu và kiểm tra thông tin thuê bao.',
-              },
-            ],
-          };
-        })
-      );
       showToast('success', 'Đã tiếp nhận yêu cầu');
-    },
-    [getActorMeta, showToast]
-  );
+    } catch (error) {
+      showToast(
+        'error',
+        'Tiếp nhận thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [tickets, getActorMeta, showToast]
+);
 
-  const assignTechnician = useCallback(
-    (ticketId: string, technicianId: string, note?: string) => {
+const assignTechnician = useCallback(
+  async (ticketId: string, technicianId: string, note?: string): Promise<void> => {
+    try {
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket) throw new Error('Không tìm thấy yêu cầu hỗ trợ.');
+
       const tech = technicians.find((item) => item.id === technicianId);
-      if (!tech) return;
+      if (!tech) throw new Error('Không tìm thấy kỹ thuật viên.');
+
       const actor = getActorMeta();
       const nowIso = getNowIso();
-      let targetTicketCode = '';
-      let targetCustomerId = '';
 
-      setTickets((prev) =>
-        prev.map((t) => {
-          if (t.id !== ticketId) return t;
-          targetTicketCode = t.code;
-          targetCustomerId = t.customerId;
-          const nextStatus: TicketStatus =
-            t.status === 'Chờ tiếp nhận' || t.status === 'Đã tiếp nhận'
-              ? 'Đã phân công'
-              : t.status;
-          return {
-            ...t,
+      const nextStatus: TicketStatus =
+        ticket.status === 'Chờ tiếp nhận' || ticket.status === 'Đã tiếp nhận'
+          ? 'Đã phân công'
+          : ticket.status;
+
+      const timelineEntry = {
+        id: `tl-${Date.now()}`,
+        timestamp: nowIso,
+        status: nextStatus,
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: note?.trim() || `Phân công kỹ thuật viên ${tech.fullName} xử lý sự cố.`,
+      };
+
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: {
             technicianId: tech.id,
             technicianName: tech.fullName,
             status: nextStatus,
-            timeline: [
-              ...t.timeline,
-              {
-                id: `tl-${Date.now()}`,
-                timestamp: nowIso,
-                status: nextStatus,
-                actorName: actor.name,
-                actorRole: actor.role,
-                note: note?.trim() || `Phân công kỹ thuật viên ${tech.fullName} xử lý sự cố.`,
-              },
-            ],
-          };
-        })
-      );
-
-      pushNotification({
-        type: 'assigned',
-        title: `Phân công xử lý ${targetTicketCode}`,
-        message: `Kỹ thuật viên ${tech.fullName} được phân công phụ trách yêu cầu ${targetTicketCode}.`,
-        ticketId,
-        targetRoles: ['technician', 'customer', 'admin'],
-        targetEntityId: tech.id,
+          },
+          timelineEntry,
+        }),
       });
+      const result = await response.json();
 
-      if (targetCustomerId) {
-        pushNotification({
-          type: 'assigned',
-          title: `Yêu cầu ${targetTicketCode} đã có kỹ thuật viên`,
-          message: `KTV ${tech.fullName} (${tech.phone}) sẽ liên hệ hỗ trợ bạn.`,
-          ticketId,
-          targetRoles: ['customer'],
-          targetEntityId: targetCustomerId,
-        });
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể phân công kỹ thuật viên.');
       }
 
-      showToast(
-        'success',
-        'Phân công kỹ thuật viên thành công',
-        `Đã giao ${targetTicketCode} cho ${tech.fullName}.`
-      );
-    },
-    [technicians, getActorMeta, pushNotification, showToast]
-  );
-
-  const updateTicketProgress = useCallback(
-    (
-      ticketId: string,
-      payload: {
-        status: TicketStatus;
-        note: string;
-        staffNote?: string;
-        rootCause?: string;
-        resolutionPlan?: string;
-        resultSummary?: string;
-      }
-    ) => {
-      const actor = getActorMeta();
-      const nowIso = getNowIso();
-      let ticketCode = '';
-      let customerId = '';
-
-      setTickets((prev) =>
-        prev.map((t) => {
-          if (t.id !== ticketId) return t;
-          ticketCode = t.code;
-          customerId = t.customerId;
-          return {
-            ...t,
-            status: payload.status,
-            staffNote: payload.staffNote !== undefined ? payload.staffNote : t.staffNote,
-            rootCause: payload.rootCause !== undefined ? payload.rootCause : t.rootCause,
-            resolutionPlan:
-              payload.resolutionPlan !== undefined ? payload.resolutionPlan : t.resolutionPlan,
-            resultSummary:
-              payload.resultSummary !== undefined ? payload.resultSummary : t.resultSummary,
-            completedAt: payload.status === 'Đã hoàn thành' ? nowIso : t.completedAt,
-            timeline: [
-              ...t.timeline,
-              {
-                id: `tl-${Date.now()}`,
-                timestamp: nowIso,
-                status: payload.status,
-                actorName: actor.name,
-                actorRole: actor.role,
-                note: payload.note || `Cập nhật trạng thái sang "${payload.status}".`,
-              },
-            ],
-          };
-        })
-      );
-
-      pushNotification({
-        type: payload.status === 'Đã hoàn thành' ? 'completed' : 'progress',
-        title:
-          payload.status === 'Đã hoàn thành'
-            ? `Yêu cầu ${ticketCode} đã hoàn thành`
-            : `Cập nhật tiến độ ${ticketCode}: ${payload.status}`,
-        message: payload.note || `${actor.name} đã cập nhật trạng thái xử lý.`,
-        ticketId,
-        targetRoles: ['admin', 'customer'],
-        targetEntityId: customerId,
-      });
-
-      showToast('success', 'Cập nhật tiến độ thành công', `Trạng thái mới: ${payload.status}`);
-    },
-    [getActorMeta, pushNotification, showToast]
-  );
-
-  const cancelTicket = useCallback(
-    (ticketId: string, reason: string) => {
-      const actor = getActorMeta();
-      const nowIso = getNowIso();
-      setTickets((prev) =>
-        prev.map((t) => {
-          if (t.id !== ticketId) return t;
-          return {
-            ...t,
-            status: 'Đã hủy',
-            staffNote: reason || t.staffNote,
-            timeline: [
-              ...t.timeline,
-              {
-                id: `tl-${Date.now()}`,
-                timestamp: nowIso,
-                status: 'Đã hủy',
-                actorName: actor.name,
-                actorRole: actor.role,
-                note: reason || 'Hủy yêu cầu hỗ trợ.',
-              },
-            ],
-          };
-        })
-      );
-      showToast('info', 'Đã hủy yêu cầu hỗ trợ');
-    },
-    [getActorMeta, showToast]
-  );
-
-  const deleteTicket = useCallback(
-    (ticketId: string) => {
-      setTickets((prev) => prev.filter((t) => t.id !== ticketId));
-      if (selectedTicketId === ticketId) {
-        setSelectedTicketId(null);
-      }
-      showToast('success', 'Đã xóa yêu cầu khỏi hệ thống');
-    },
-    [selectedTicketId, showToast]
-  );
-
-  const rateTicket = useCallback(
-    (ticketId: string, rating: Omit<TicketRating, 'ratedAt'>) => {
-      const nowIso = getNowIso();
       setTickets((prev) =>
         prev.map((t) =>
           t.id === ticketId
             ? {
                 ...t,
-                rating: {
-                  ...rating,
-                  ratedAt: nowIso,
-                },
+                technicianId: tech.id,
+                technicianName: tech.fullName,
+                status: nextStatus,
+                timeline: [...t.timeline, timelineEntry],
               }
             : t
         )
       );
-      showToast('success', 'Cảm ơn đánh giá của bạn!', 'Phản hồi đã được ghi nhận.');
-    },
-    [showToast]
-  );
 
-  // Customer CRUD
-  const addCustomer = useCallback(
-    (customer: Omit<Customer, 'id' | 'code' | 'registeredAt'>) => {
-      const nextNum = String(customers.length + 1).padStart(3, '0');
-      const newCust: Customer = {
-        ...customer,
-        id: `cust-${Date.now()}`,
-        code: `KH-KA${nextNum}`,
-        registeredAt: getNowIso().slice(0, 10),
+      await pushNotification({
+        type: 'assigned',
+        title: `Phân công xử lý ${ticket.code}`,
+        message: `Kỹ thuật viên ${tech.fullName} được phân công phụ trách yêu cầu ${ticket.code}.`,
+        ticketId,
+        targetRoles: ['technician', 'customer', 'admin'],
+        targetEntityId: tech.id,
+      });
+
+      await pushNotification({
+        type: 'assigned',
+        title: `Yêu cầu ${ticket.code} đã có kỹ thuật viên`,
+        message: `KTV ${tech.fullName} (${tech.phone}) sẽ liên hệ hỗ trợ bạn.`,
+        ticketId,
+        targetRoles: ['customer'],
+        targetEntityId: ticket.customerId,
+      });
+
+      showToast(
+        'success',
+        'Phân công kỹ thuật viên thành công',
+        `Đã giao ${ticket.code} cho ${tech.fullName}.`
+      );
+    } catch (error) {
+      showToast(
+        'error',
+        'Phân công thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [tickets, technicians, getActorMeta, pushNotification, showToast]
+);
+
+const updateTicketProgress = useCallback(
+  async (
+    ticketId: string,
+    payload: {
+      status: TicketStatus;
+      note: string;
+      staffNote?: string;
+      rootCause?: string;
+      resolutionPlan?: string;
+      resultSummary?: string;
+    }
+  ): Promise<void> => {
+    try {
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket) throw new Error('Không tìm thấy yêu cầu hỗ trợ.');
+
+      const actor = getActorMeta();
+      const nowIso = getNowIso();
+
+      const updates: Record<string, unknown> = {
+        status: payload.status,
+        completedAt:
+          payload.status === 'Đã hoàn thành' ? nowIso : ticket.completedAt ?? null,
       };
-      setCustomers((prev) => [newCust, ...prev]);
-      showToast('success', 'Thêm khách hàng thành công', `${newCust.fullName} (${newCust.code})`);
-    },
-    [customers.length, showToast]
-  );
 
-  const updateCustomer = useCallback(
-    (id: string, updates: Partial<Customer>) => {
-      setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...updates } : c)));
+      if (payload.staffNote !== undefined) updates.staffNote = payload.staffNote;
+      if (payload.rootCause !== undefined) updates.rootCause = payload.rootCause;
+      if (payload.resolutionPlan !== undefined) updates.resolutionPlan = payload.resolutionPlan;
+      if (payload.resultSummary !== undefined) updates.resultSummary = payload.resultSummary;
+
+      const timelineEntry = {
+        id: `tl-${Date.now()}`,
+        timestamp: nowIso,
+        status: payload.status,
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: payload.note || `Cập nhật trạng thái sang "${payload.status}".`,
+      };
+
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates, timelineEntry }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể cập nhật tiến độ.');
+      }
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                status: payload.status,
+                staffNote: payload.staffNote !== undefined ? payload.staffNote : t.staffNote,
+                rootCause: payload.rootCause !== undefined ? payload.rootCause : t.rootCause,
+                resolutionPlan:
+                  payload.resolutionPlan !== undefined ? payload.resolutionPlan : t.resolutionPlan,
+                resultSummary:
+                  payload.resultSummary !== undefined ? payload.resultSummary : t.resultSummary,
+                completedAt:
+                  payload.status === 'Đã hoàn thành' ? nowIso : t.completedAt,
+                timeline: [...t.timeline, timelineEntry],
+              }
+            : t
+        )
+      );
+
+      await pushNotification({
+        type: payload.status === 'Đã hoàn thành' ? 'completed' : 'progress',
+        title:
+          payload.status === 'Đã hoàn thành'
+            ? `Yêu cầu ${ticket.code} đã hoàn thành`
+            : `Cập nhật tiến độ ${ticket.code}: ${payload.status}`,
+        message: payload.note || `${actor.name} đã cập nhật trạng thái xử lý.`,
+        ticketId,
+        targetRoles: ['admin', 'customer'],
+        targetEntityId: ticket.customerId,
+      });
+
+      showToast('success', 'Cập nhật tiến độ thành công', `Trạng thái mới: ${payload.status}`);
+    } catch (error) {
+      showToast(
+        'error',
+        'Cập nhật tiến độ thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [tickets, getActorMeta, pushNotification, showToast]
+);
+
+const cancelTicket = useCallback(
+  async (ticketId: string, reason: string): Promise<void> => {
+    try {
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket) throw new Error('Không tìm thấy yêu cầu hỗ trợ.');
+
+      const actor = getActorMeta();
+      const nowIso = getNowIso();
+
+      const timelineEntry = {
+        id: `tl-${Date.now()}`,
+        timestamp: nowIso,
+        status: 'Đã hủy' as TicketStatus,
+        actorName: actor.name,
+        actorRole: actor.role,
+        note: reason || 'Hủy yêu cầu hỗ trợ.',
+      };
+
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: {
+            status: 'Đã hủy',
+            staffNote: reason || ticket.staffNote || '',
+          },
+          timelineEntry,
+        }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể hủy yêu cầu.');
+      }
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                status: 'Đã hủy',
+                staffNote: reason || t.staffNote,
+                timeline: [...t.timeline, timelineEntry],
+              }
+            : t
+        )
+      );
+
+      showToast('info', 'Đã hủy yêu cầu hỗ trợ');
+    } catch (error) {
+      showToast(
+        'error',
+        'Hủy yêu cầu thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [tickets, getActorMeta, showToast]
+);
+
+const deleteTicket = useCallback(
+  async (ticketId: string): Promise<void> => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'DELETE',
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể xóa yêu cầu.');
+      }
+
+      setTickets((prev) => prev.filter((t) => t.id !== ticketId));
+
+      if (selectedTicketId === ticketId) {
+        setSelectedTicketId(null);
+      }
+
+      showToast('success', 'Đã xóa yêu cầu khỏi hệ thống');
+    } catch (error) {
+      showToast(
+        'error',
+        'Xóa yêu cầu thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [selectedTicketId, showToast]
+);
+
+const rateTicket = useCallback(
+  async (
+    ticketId: string,
+    rating: Omit<TicketRating, 'ratedAt'>
+  ): Promise<void> => {
+    try {
+      const nowIso = getNowIso();
+
+      const savedRating = {
+        ...rating,
+        ratedAt: nowIso,
+      };
+
+      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: savedRating }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể gửi đánh giá.');
+      }
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId ? { ...t, rating: savedRating } : t
+        )
+      );
+
+      showToast('success', 'Cảm ơn đánh giá của bạn!', 'Phản hồi đã được ghi nhận.');
+    } catch (error) {
+      showToast(
+        'error',
+        'Gửi đánh giá thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+      throw error;
+    }
+  },
+  [showToast]
+);
+
+ // Customer CRUD
+const addCustomer = useCallback(
+  async (customer: Omit<Customer, 'id' | 'code' | 'registeredAt'>) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/customers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customer),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể thêm khách hàng');
+      }
+
+      setCustomers((prev) => [result.data, ...prev]);
+      showToast(
+        'success',
+        'Thêm khách hàng thành công',
+        `${result.data.fullName} (${result.data.code})`
+      );
+    } catch (error) {
+      console.error('Lỗi thêm khách hàng:', error);
+      showToast('error', 'Thêm khách hàng thất bại', 'Vui lòng kiểm tra kết nối backend.');
+    }
+  },
+  [showToast]
+);
+
+const updateCustomer = useCallback(
+  async (id: string, updates: Partial<Customer>) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/customers/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể cập nhật khách hàng');
+      }
+
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === id ? result.data : c))
+      );
       showToast('success', 'Đã cập nhật thông tin khách hàng');
-    },
-    [showToast]
-  );
+    } catch (error) {
+      console.error('Lỗi cập nhật khách hàng:', error);
+      showToast('error', 'Cập nhật thất bại', 'Vui lòng kiểm tra kết nối backend.');
+    }
+  },
+  [showToast]
+);
 
-  const deleteCustomer = useCallback(
-    (id: string) => {
+const deleteCustomer = useCallback(
+  async (id: string) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/customers/${id}`, {
+        method: 'DELETE',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể xóa khách hàng');
+      }
+
       setCustomers((prev) => prev.filter((c) => c.id !== id));
       showToast('success', 'Đã xóa khách hàng');
+    } catch (error) {
+      console.error('Lỗi xóa khách hàng:', error);
+      showToast('error', 'Xóa khách hàng thất bại', 'Khách hàng có thể đang có yêu cầu hỗ trợ liên quan.');
+    }
+  },
+  [showToast]
+);
+  // Technician CRUD
+  // Technician CRUD - kết nối SQL Server
+  const addTechnician = useCallback(
+    async (tech: Omit<Technician, 'id' | 'employeeCode' | 'completedHistoricalCount'>) => {
+      try {
+        const response = await fetch('http://localhost:5000/api/technicians', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tech),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể thêm kỹ thuật viên');
+        }
+
+        setTechnicians((prev) => [result.data, ...prev]);
+        showToast('success', 'Thêm kỹ thuật viên thành công', result.data.fullName);
+      } catch (error) {
+        console.error('Lỗi thêm kỹ thuật viên:', error);
+        showToast('error', 'Thêm kỹ thuật viên thất bại');
+      }
     },
     [showToast]
-  );
-
-  // Technician CRUD
-  const addTechnician = useCallback(
-    (tech: Omit<Technician, 'id' | 'employeeCode' | 'completedHistoricalCount'>) => {
-      const nextNum = String(technicians.length + 1).padStart(2, '0');
-      const newTech: Technician = {
-        ...tech,
-        id: `tech-${Date.now()}`,
-        employeeCode: `KTV-KA${nextNum}`,
-        completedHistoricalCount: 0,
-      };
-      setTechnicians((prev) => [newTech, ...prev]);
-      showToast('success', 'Thêm kỹ thuật viên thành công', newTech.fullName);
-    },
-    [technicians.length, showToast]
   );
 
   const updateTechnician = useCallback(
-    (id: string, updates: Partial<Technician>) => {
-      setTechnicians((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
-      showToast('success', 'Đã cập nhật hồ sơ kỹ thuật viên');
+    async (id: string, updates: Partial<Technician>) => {
+      try {
+        const currentTech = technicians.find((t) => t.id === id);
+
+        if (!currentTech) {
+          throw new Error('Không tìm thấy kỹ thuật viên');
+        }
+
+        const updatedTech = { ...currentTech, ...updates };
+
+        const response = await fetch(`http://localhost:5000/api/technicians/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedTech),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể cập nhật kỹ thuật viên');
+        }
+
+        setTechnicians((prev) =>
+          prev.map((t) => (t.id === id ? result.data : t))
+        );
+
+        showToast('success', 'Đã cập nhật hồ sơ kỹ thuật viên');
+      } catch (error) {
+        console.error('Lỗi cập nhật kỹ thuật viên:', error);
+        showToast('error', 'Cập nhật kỹ thuật viên thất bại');
+      }
     },
-    [showToast]
+    [technicians, showToast]
   );
 
   const deleteTechnician = useCallback(
-    (id: string) => {
-      setTechnicians((prev) => prev.filter((t) => t.id !== id));
-      showToast('success', 'Đã xóa kỹ thuật viên');
+    async (id: string) => {
+      try {
+        const response = await fetch(`http://localhost:5000/api/technicians/${id}`, {
+          method: 'DELETE',
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể xóa kỹ thuật viên');
+        }
+
+        setTechnicians((prev) => prev.filter((t) => t.id !== id));
+        showToast('success', 'Đã xóa kỹ thuật viên');
+      } catch (error) {
+        console.error('Lỗi xóa kỹ thuật viên:', error);
+        showToast('error', 'Không thể xóa kỹ thuật viên. Có thể đang được gán yêu cầu hỗ trợ.');
+      }
     },
     [showToast]
   );
 
-  // Equipment CRUD
+  
+  // Equipment CRUD - kết nối SQL Server
   const addEquipment = useCallback(
-    (eq: Omit<Equipment, 'id' | 'code'>) => {
-      const nextNum = equipmentList.length + 101;
-      const prefix =
-        eq.category === 'Modem'
-          ? 'ONT'
-          : eq.category === 'Router'
-          ? 'RTR'
-          : eq.category === 'Bộ phát Wi-Fi'
-          ? 'MSH'
-          : eq.category === 'Switch'
-          ? 'SW'
-          : eq.category === 'Dây cáp'
-          ? 'CAP'
-          : 'OTH';
-      const newEq: Equipment = {
-        ...eq,
-        id: `eq-${Date.now()}`,
-        code: `TB-${prefix}-${nextNum}`,
-      };
-      setEquipmentList((prev) => [newEq, ...prev]);
-      showToast('success', 'Nhập thiết bị vào kho thành công', `${newEq.name} (${newEq.code})`);
+    async (eq: Omit<Equipment, 'id' | 'code'>) => {
+      try {
+        const response = await fetch('http://localhost:5000/api/equipment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(eq),
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể thêm thiết bị');
+        }
+
+        setEquipmentList((prev) => [result.data, ...prev]);
+        showToast('success', 'Nhập thiết bị vào kho thành công', `${result.data.name} (${result.data.code})`);
+      } catch (error) {
+        console.error('Lỗi thêm thiết bị:', error);
+        showToast('error', 'Thêm thiết bị thất bại');
+      }
     },
-    [equipmentList.length, showToast]
+    [showToast]
   );
 
   const updateEquipment = useCallback(
-    (id: string, updates: Partial<Equipment>) => {
-      setEquipmentList((prev) => prev.map((e) => (e.id === id ? { ...e, ...updates } : e)));
-      showToast('success', 'Đã cập nhật thông tin thiết bị');
+    async (id: string, updates: Partial<Equipment>) => {
+      try {
+        const current = equipmentList.find((e) => e.id === id);
+        if (!current) throw new Error('Không tìm thấy thiết bị');
+
+        const response = await fetch(`http://localhost:5000/api/equipment/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...current, ...updates }),
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể cập nhật thiết bị');
+        }
+
+        setEquipmentList((prev) => prev.map((e) => e.id === id ? result.data : e));
+        showToast('success', 'Đã cập nhật thông tin thiết bị');
+      } catch (error) {
+        console.error('Lỗi cập nhật thiết bị:', error);
+        showToast('error', 'Cập nhật thiết bị thất bại');
+      }
     },
-    [showToast]
+    [equipmentList, showToast]
   );
 
   const allocateEquipment = useCallback(
-    (equipmentId: string, customerId: string) => {
-      const cust = customers.find((c) => c.id === customerId);
-      if (!cust) return;
-      setEquipmentList((prev) =>
-        prev.map((e) =>
-          e.id === equipmentId
-            ? {
-                ...e,
-                status: 'Đang sử dụng',
-                storageLocation: `Tại địa chỉ khách hàng (${cust.fullName})`,
-                assignedCustomerId: cust.id,
-                assignedCustomerName: cust.fullName,
-              }
-            : e
-        )
-      );
-      showToast('success', 'Đã cấp phát thiết bị', `Bàn giao cho khách hàng ${cust.fullName}`);
+    async (equipmentId: string, customerId: string) => {
+      try {
+        const cust = customers.find((c) => c.id === customerId);
+        const current = equipmentList.find((e) => e.id === equipmentId);
+        if (!cust || !current) throw new Error('Không tìm thấy khách hàng hoặc thiết bị');
+
+        const response = await fetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...current,
+            status: 'Đang sử dụng',
+            storageLocation: `Tại địa chỉ khách hàng (${cust.fullName})`,
+            assignedCustomerId: cust.id,
+            assignedCustomerName: cust.fullName,
+          }),
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể cấp phát thiết bị');
+        }
+
+        setEquipmentList((prev) => prev.map((e) => e.id === equipmentId ? result.data : e));
+        showToast('success', 'Đã cấp phát thiết bị', `Bàn giao cho khách hàng ${cust.fullName}`);
+      } catch (error) {
+        console.error('Lỗi cấp phát thiết bị:', error);
+        showToast('error', 'Cấp phát thiết bị thất bại');
+      }
     },
-    [customers, showToast]
+    [customers, equipmentList, showToast]
   );
 
   const reclaimEquipment = useCallback(
-    (equipmentId: string) => {
-      setEquipmentList((prev) =>
-        prev.map((e) =>
-          e.id === equipmentId
-            ? {
-                ...e,
-                status: 'Sẵn sàng',
-                storageLocation: 'Kho VNPT Kiến An - Chờ kiểm kê',
-                assignedCustomerId: undefined,
-                assignedCustomerName: undefined,
-              }
-            : e
-        )
-      );
-      showToast('info', 'Đã thu hồi thiết bị về kho');
+    async (equipmentId: string) => {
+      try {
+        const current = equipmentList.find((e) => e.id === equipmentId);
+        if (!current) throw new Error('Không tìm thấy thiết bị');
+
+        const response = await fetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...current,
+            status: 'Sẵn sàng',
+            storageLocation: 'Kho VNPT Kiến An - Chờ kiểm kê',
+            assignedCustomerId: null,
+            assignedCustomerName: undefined,
+          }),
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể thu hồi thiết bị');
+        }
+
+        setEquipmentList((prev) => prev.map((e) => e.id === equipmentId ? result.data : e));
+        showToast('info', 'Đã thu hồi thiết bị về kho');
+      } catch (error) {
+        console.error('Lỗi thu hồi thiết bị:', error);
+        showToast('error', 'Thu hồi thiết bị thất bại');
+      }
     },
-    [showToast]
+    [equipmentList, showToast]
   );
 
   const deleteEquipment = useCallback(
-    (id: string) => {
-      setEquipmentList((prev) => prev.filter((e) => e.id !== id));
-      showToast('success', 'Đã xóa thiết bị khỏi danh sách');
+    async (id: string) => {
+      try {
+        const response = await fetch(`http://localhost:5000/api/equipment/${id}`, {
+          method: 'DELETE',
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể xóa thiết bị');
+        }
+
+        setEquipmentList((prev) => prev.filter((e) => e.id !== id));
+        showToast('success', 'Đã xóa thiết bị khỏi danh sách');
+      } catch (error) {
+        console.error('Lỗi xóa thiết bị:', error);
+        showToast('error', 'Không thể xóa thiết bị. Kiểm tra xem thiết bị có đang được sử dụng không.');
+      }
     },
     [showToast]
   );
+
 
   // Account CRUD
+    // Thêm tài khoản vào SQL Server
   const addAccount = useCallback(
-    (acc: Omit<UserAccount, 'id' | 'createdAt'>) => {
-      const newAcc: UserAccount = {
-        ...acc,
-        id: `acc-${Date.now()}`,
-        createdAt: getNowIso().slice(0, 10),
-      };
-      setAccounts((prev) => [newAcc, ...prev]);
-      showToast('success', 'Tạo tài khoản thành công', `${newAcc.username} (${newAcc.email})`);
+    async (acc: Omit<UserAccount, 'id' | 'createdAt'>) => {
+      try {
+        const response = await fetch('http://localhost:5000/api/users', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(acc),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tạo tài khoản.');
+        }
+
+        const newAccount: UserAccount = result.data;
+
+        setAccounts((prev) => [newAccount, ...prev]);
+
+        showToast(
+          'success',
+          'Tạo tài khoản thành công',
+          `${newAccount.username} (${newAccount.email})`
+        );
+      } catch (error) {
+        console.error('Lỗi thêm tài khoản:', error);
+        showToast(
+          'error',
+          'Không thể tạo tài khoản',
+          error instanceof Error ? error.message : 'Vui lòng thử lại.'
+        );
+      }
     },
     [showToast]
   );
 
+  // Cập nhật tài khoản trong SQL Server
   const updateAccount = useCallback(
-    (id: string, updates: Partial<UserAccount>) => {
-      setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
-      showToast('success', 'Đã cập nhật tài khoản');
+    async (id: string, updates: Partial<UserAccount>) => {
+      try {
+        const currentAccount = accounts.find((account) => account.id === id);
+
+        if (!currentAccount) {
+          throw new Error('Không tìm thấy tài khoản.');
+        }
+
+        const updatedData = {
+          ...currentAccount,
+          ...updates,
+          password: updates.password?.trim() ? updates.password : undefined,
+        };
+
+        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updatedData),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể cập nhật tài khoản.');
+        }
+
+        const updatedAccount: UserAccount = result.data;
+
+        setAccounts((prev) =>
+          prev.map((account) =>
+            account.id === id ? updatedAccount : account
+          )
+        );
+
+        showToast('success', 'Đã cập nhật tài khoản');
+      } catch (error) {
+        console.error('Lỗi cập nhật tài khoản:', error);
+        showToast(
+          'error',
+          'Không thể cập nhật tài khoản',
+          error instanceof Error ? error.message : 'Vui lòng thử lại.'
+        );
+      }
     },
-    [showToast]
+    [accounts, showToast]
   );
 
+  // Khóa hoặc mở khóa tài khoản trong SQL Server
   const toggleAccountStatus = useCallback(
-    (id: string, nextStatus: AccountStatus) => {
-      setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)));
-      showToast(
-        nextStatus === 'Hoạt động' ? 'success' : 'warning',
-        nextStatus === 'Hoạt động' ? 'Đã mở khóa tài khoản' : 'Đã khóa tài khoản'
-      );
+    async (id: string, nextStatus: AccountStatus) => {
+      try {
+        const currentAccount = accounts.find((account) => account.id === id);
+
+        if (!currentAccount) {
+          throw new Error('Không tìm thấy tài khoản.');
+        }
+
+        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            ...currentAccount,
+            status: nextStatus,
+            password: undefined,
+          }),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể thay đổi trạng thái tài khoản.');
+        }
+
+        const updatedAccount: UserAccount = result.data;
+
+        setAccounts((prev) =>
+          prev.map((account) =>
+            account.id === id ? updatedAccount : account
+          )
+        );
+
+        showToast(
+          nextStatus === 'Hoạt động' ? 'success' : 'warning',
+          nextStatus === 'Hoạt động'
+            ? 'Đã mở khóa tài khoản'
+            : 'Đã khóa tài khoản'
+        );
+      } catch (error) {
+        console.error('Lỗi thay đổi trạng thái tài khoản:', error);
+        showToast(
+          'error',
+          'Không thể thay đổi trạng thái',
+          error instanceof Error ? error.message : 'Vui lòng thử lại.'
+        );
+      }
     },
-    [showToast]
+    [accounts, showToast]
   );
 
+  // Xóa tài khoản khỏi SQL Server
   const deleteAccount = useCallback(
-    (id: string) => {
-      setAccounts((prev) => prev.filter((a) => a.id !== id));
-      showToast('success', 'Đã xóa tài khoản');
+    async (id: string) => {
+      try {
+        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+          method: 'DELETE',
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể xóa tài khoản.');
+        }
+
+        setAccounts((prev) =>
+          prev.filter((account) => account.id !== id)
+        );
+
+        showToast('success', 'Đã xóa tài khoản');
+      } catch (error) {
+        console.error('Lỗi xóa tài khoản:', error);
+        showToast(
+          'error',
+          'Không thể xóa tài khoản',
+          error instanceof Error ? error.message : 'Vui lòng thử lại.'
+        );
+      }
     },
     [showToast]
   );
@@ -893,17 +1510,76 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [userNotifications]
   );
 
-  const markNotificationRead = useCallback((id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-  }, []);
+  const markNotificationRead = useCallback(async (id: string): Promise<void> => {
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/notifications/${encodeURIComponent(id)}/read`,
+        { method: 'PUT' }
+      );
 
-  const markAllNotificationsRead = useCallback(() => {
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể đánh dấu thông báo đã đọc');
+      }
+
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+      );
+    } catch (error) {
+      console.error('Lỗi đánh dấu thông báo:', error);
+      showToast(
+        'error',
+        'Cập nhật thông báo thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+    }
+  }, [showToast]);
+
+  const markAllNotificationsRead = useCallback(async (): Promise<void> => {
     if (!currentUser) return;
-    const visibleIds = new Set(userNotifications.map((n) => n.id));
-    setNotifications((prev) =>
-      prev.map((n) => (visibleIds.has(n.id) ? { ...n, isRead: true } : n))
-    );
-    showToast('info', 'Đã đánh dấu tất cả thông báo là đã đọc');
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/notifications/read-all',
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            targetRoles: [currentUser.role],
+            targetEntityId:
+              currentUser.role === 'admin'
+                ? null
+                : currentUser.linkedEntityId || null,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể đánh dấu tất cả thông báo');
+      }
+
+      const visibleIds = new Set(userNotifications.map((n) => n.id));
+
+      setNotifications((prev) =>
+        prev.map((n) =>
+          visibleIds.has(n.id) ? { ...n, isRead: true } : n
+        )
+      );
+
+      showToast('info', 'Đã đánh dấu tất cả thông báo là đã đọc');
+    } catch (error) {
+      console.error('Lỗi đánh dấu tất cả thông báo:', error);
+      showToast(
+        'error',
+        'Cập nhật thông báo thất bại',
+        error instanceof Error ? error.message : 'Không thể kết nối máy chủ.'
+      );
+    }
   }, [currentUser, userNotifications, showToast]);
 
   const resetDemoData = useCallback(() => {
@@ -913,7 +1589,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTechnicians(storageService.getTechnicians());
     setEquipmentList(storageService.getEquipment());
     setAccounts(storageService.getAccounts());
-    setNotifications(storageService.getNotifications());
     showToast('info', 'Đã khôi phục dữ liệu mẫu ban đầu');
   }, [showToast]);
 
@@ -979,3 +1654,5 @@ export function useApp(): AppContextValue {
   }
   return ctx;
 }
+
+
