@@ -243,7 +243,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.error('Lỗi tải danh sách thiết bị:', error);
       }
     };
+        const loadTechnicians = async () => {
+      try {
+        const response = await apiFetch('http://localhost:5000/api/technicians');
+        const result = await response.json();
 
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải danh sách kỹ thuật viên');
+        }
+
+        setTechnicians(result.data);
+      } catch (error) {
+        console.error('Lỗi tải danh sách kỹ thuật viên:', error);
+      }
+    };
     const fetchAccounts = async () => {
       if (currentUser.role !== 'admin') {
         setAccounts([]);
@@ -280,6 +293,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     loadCustomers();
+    loadTechnicians();
     loadTickets();
     loadEquipment();
     fetchAccounts();
