@@ -1,11 +1,12 @@
 
 import { Router } from 'express';
 import { connectDatabase, sql } from '../config/database';
+import { authenticateToken, authorizeRoles } from '../middleware/auth';
 
 const router = Router();
 
 // Lấy danh sách kỹ thuật viên
-router.get('/', async (_req, res) => {
+router.get('/', authenticateToken, authorizeRoles('admin', 'technician'), async (_req, res) => {
   try {
     const pool = await connectDatabase();
 
@@ -36,7 +37,7 @@ router.get('/', async (_req, res) => {
 });
 
 // Thêm kỹ thuật viên
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const {
       fullName,
@@ -119,7 +120,7 @@ router.post('/', async (req, res) => {
 });
 
 // Cập nhật kỹ thuật viên
-router.put('/:id', async (req, res) => {
+router.put('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const {
       fullName,
@@ -198,7 +199,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // Xóa kỹ thuật viên
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const pool = await connectDatabase();
 

@@ -1,10 +1,11 @@
 ﻿import { Router } from 'express';
 import { connectDatabase, sql } from '../config/database';
+import { authenticateToken, authorizeRoles } from '../middleware/auth';
 
 const router = Router();
 
 // Lấy danh sách thiết bị
-router.get('/', async (_req, res) => {
+router.get('/', authenticateToken, authorizeRoles('admin', 'technician'), async (_req, res) => {
   try {
     const pool = await connectDatabase();
 
@@ -37,7 +38,7 @@ router.get('/', async (_req, res) => {
 });
 
 // Thêm thiết bị
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const {
       name,
@@ -124,7 +125,7 @@ router.post('/', async (req, res) => {
 });
 
 // Cập nhật thiết bị
-router.put('/:id', async (req, res) => {
+router.put('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const {
       name,
@@ -205,7 +206,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // Xóa thiết bị
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const pool = await connectDatabase();
 

@@ -15,6 +15,33 @@ import {
   UserAccount,
 } from '../types/telecom';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+async function apiFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {}
+): Promise<Response> {
+  const token = storageService.getToken();
+  const headers = new Headers(init.headers);
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const url =
+    typeof input === 'string'
+      ? input.replace('http://localhost:5000', API_BASE_URL)
+      : input instanceof URL
+        ? input.toString().replace('http://localhost:5000', API_BASE_URL)
+        : input;
+
+  return fetch(url, {
+    ...init,
+    headers,
+  });
+}
+
+
 interface AppContextValue {
   currentUser: UserAccount | null;
   activePage: AppPage;
@@ -159,29 +186,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+    // Tải dữ liệu từ SQL Server sau khi đăng nhập
   useEffect(() => {
-  const loadCustomers = async () => {
-    try {
-      const response = await fetch('http://localhost:5000/api/customers');
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Không thể tải danh sách khách hàng');
-      }
-
-      setCustomers(result.data);
-    } catch (error) {
-      console.error('Lỗi tải danh sách khách hàng:', error);
+    if (!currentUser) {
+      setCustomers([]);
+      setTickets([]);
+      setEquipmentList([]);
+      setAccounts([]);
+      setNotifications([]);
+      return;
     }
-  };
 
-loadCustomers();
-}, []);
-  // Tải danh sách phiếu hỗ trợ từ SQL Server
-  useEffect(() => {
+    const loadCustomers = async () => {
+      try {
+        const response = await apiFetch('http://localhost:5000/api/customers');
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải danh sách khách hàng');
+        }
+
+        setCustomers(result.data);
+      } catch (error) {
+        console.error('Lỗi tải danh sách khách hàng:', error);
+      }
+    };
+
     const loadTickets = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/tickets');
+        const response = await apiFetch('http://localhost:5000/api/tickets');
         const result = await response.json();
 
         if (!response.ok || !result.success) {
@@ -194,51 +227,44 @@ loadCustomers();
       }
     };
 
-    loadTickets();
-  }, []);
-  // Tải danh sách thiết bị từ SQL Server
-useEffect(() => {
-  const loadEquipment = async () => {
-    try {
-      const response = await fetch('http://localhost:5000/api/equipment');
-      const result = await response.json();
+    const loadEquipment = async () => {
+      try {
+        const response = await apiFetch('http://localhost:5000/api/equipment');
+        const result = await response.json();
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Không thể tải danh sách thiết bị');
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải danh sách thiết bị');
+        }
+
+        setEquipmentList(result.data);
+      } catch (error) {
+        console.error('Lỗi tải danh sách thiết bị:', error);
+      }
+    };
+
+    const fetchAccounts = async () => {
+      if (currentUser.role !== 'admin') {
+        setAccounts([]);
+        return;
       }
 
-      setEquipmentList(result.data);
-    } catch (error) {
-      console.error('Lỗi tải danh sách thiết bị:', error);
-    }
-  };
+      try {
+        const response = await apiFetch('http://localhost:5000/api/users');
+        const result = await response.json();
 
-  loadEquipment();
-}, []);
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải danh sách tài khoản');
+        }
 
-  useEffect(() => {
-  const fetchAccounts = async () => {
-    try {
-      const response = await fetch('http://localhost:5000/api/users');
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Không thể tải danh sách tài khoản');
+        setAccounts(result.data);
+      } catch (error) {
+        console.error('Lỗi tải danh sách tài khoản:', error);
       }
+    };
 
-      setAccounts(result.data);
-    } catch (error) {
-      console.error('Lỗi tải danh sách tài khoản:', error);
-    }
-  };
-
-  fetchAccounts();
-}, []);
-  // Tải danh sách thông báo từ SQL Server
-  useEffect(() => {
     const loadNotifications = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/notifications');
+        const response = await apiFetch('http://localhost:5000/api/notifications');
         const result = await response.json();
 
         if (!response.ok || !result.success) {
@@ -251,8 +277,12 @@ useEffect(() => {
       }
     };
 
+    loadCustomers();
+    loadTickets();
+    loadEquipment();
+    fetchAccounts();
     loadNotifications();
-  }, []);
+  }, [currentUser]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -278,7 +308,7 @@ useEffect(() => {
         isRead: false,
       };
 
-      const response = await fetch('http://localhost:5000/api/notifications', {
+      const response = await apiFetch('http://localhost:5000/api/notifications', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -300,7 +330,7 @@ useEffect(() => {
   const login = useCallback(
   async (identifier: string, password: string, remember: boolean) => {
     try {
-      const response = await fetch('http://localhost:5000/api/users/login', {
+      const response = await apiFetch('http://localhost:5000/api/users/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -322,8 +352,16 @@ useEffect(() => {
 
       const matched: UserAccount = result.data;
 
-      storageService.saveRememberedCredentials(identifier.trim(), remember);
-      storageService.saveSession(matched);
+if (!result.token) {
+  return {
+    ok: false,
+    error: 'Máy chủ không trả về mã xác thực. Vui lòng thử lại.',
+  };
+}
+
+storageService.saveRememberedCredentials(identifier.trim(), remember);
+storageService.saveSession(matched);
+storageService.saveToken(result.token);
 
       setCurrentUser(matched);
       setActivePage('dashboard');
@@ -359,7 +397,7 @@ useEffect(() => {
       autoLogin?: boolean;
     }) => {
       try {
-        const response = await fetch('http://localhost:5000/api/users/register', {
+        const response = await apiFetch('http://localhost:5000/api/users/register', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -390,26 +428,21 @@ useEffect(() => {
         setCustomers((prev) => [newCustomer, ...prev]);
         setAccounts((prev) => [newAccount, ...prev]);
 
-        await pushNotification({
-          type: 'new_ticket',
-          title: `Khách hàng mới đăng ký: ${newCustomer.fullName}`,
-          message: `Tài khoản @${newAccount.username} (${newCustomer.code}) vừa được tạo từ cổng khách hàng.`,
-          targetRoles: ['admin'],
-        });
-
         if (payload.autoLogin) {
-          storageService.saveRememberedCredentials(newAccount.username, true);
-          storageService.saveSession(newAccount);
-          setCurrentUser(newAccount);
-          setActivePage('dashboard');
-          setSelectedTicketId(null);
+  const loginResult = await login(
+    newAccount.username,
+    payload.password,
+    true
+  );
 
-          showToast(
-            'success',
-            'Đăng ký & đăng nhập thành công',
-            `Chào mừng ${newAccount.fullName} đến với cổng hỗ trợ VNPT Kiến An.`
-          );
-        } else {
+  if (!loginResult.ok) {
+    showToast(
+      'success',
+      'Đăng ký thành công',
+      'Tài khoản đã được tạo. Vui lòng đăng nhập lại.'
+    );
+  }
+} else {
           showToast(
             'success',
             'Đăng ký tài khoản thành công',
@@ -427,14 +460,15 @@ useEffect(() => {
         };
       }
     },
-    [pushNotification, showToast]
+    [login, pushNotification, showToast]
   );
   const logout = useCallback(() => {
-    storageService.saveSession(null);
-    setCurrentUser(null);
-    setSelectedTicketId(null);
-    setActivePage('dashboard');
-  }, []);
+  storageService.saveSession(null);
+  storageService.saveToken(null);
+  setCurrentUser(null);
+  setSelectedTicketId(null);
+  setActivePage('dashboard');
+}, []);
 
   const getActorMeta = useCallback(() => {
     if (!currentUser) return { name: 'Hệ thống', role: 'Hệ thống' };
@@ -514,7 +548,7 @@ useEffect(() => {
     const address =
       payload.address || customer.address || 'Quận Kiến An, Hải Phòng';
 
-    const response = await fetch('http://localhost:5000/api/tickets', {
+    const response = await apiFetch('http://localhost:5000/api/tickets', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -602,7 +636,7 @@ const updateTicketInfo = useCallback(
     >
   ): Promise<void> => {
     try {
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ updates }),
@@ -650,7 +684,7 @@ const receiveTicket = useCallback(
         note: 'Đã tiếp nhận yêu cầu và kiểm tra thông tin thuê bao.',
       };
 
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -711,7 +745,7 @@ const assignTechnician = useCallback(
         note: note?.trim() || `Phân công kỹ thuật viên ${tech.fullName} xử lý sự cố.`,
       };
 
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -817,7 +851,7 @@ const updateTicketProgress = useCallback(
         note: payload.note || `Cập nhật trạng thái sang "${payload.status}".`,
       };
 
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ updates, timelineEntry }),
@@ -891,7 +925,7 @@ const cancelTicket = useCallback(
         note: reason || 'Hủy yêu cầu hỗ trợ.',
       };
 
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -937,7 +971,7 @@ const cancelTicket = useCallback(
 const deleteTicket = useCallback(
   async (ticketId: string): Promise<void> => {
     try {
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'DELETE',
       });
       const result = await response.json();
@@ -978,7 +1012,7 @@ const rateTicket = useCallback(
         ratedAt: nowIso,
       };
 
-      const response = await fetch(`http://localhost:5000/api/tickets/${ticketId}`, {
+      const response = await apiFetch(`http://localhost:5000/api/tickets/${ticketId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating: savedRating }),
@@ -1012,7 +1046,7 @@ const rateTicket = useCallback(
 const addCustomer = useCallback(
   async (customer: Omit<Customer, 'id' | 'code' | 'registeredAt'>) => {
     try {
-      const response = await fetch('http://localhost:5000/api/customers', {
+      const response = await apiFetch('http://localhost:5000/api/customers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(customer),
@@ -1041,7 +1075,7 @@ const addCustomer = useCallback(
 const updateCustomer = useCallback(
   async (id: string, updates: Partial<Customer>) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/customers/${id}`, {
+      const response = await apiFetch(`http://localhost:5000/api/customers/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
@@ -1068,7 +1102,7 @@ const updateCustomer = useCallback(
 const deleteCustomer = useCallback(
   async (id: string) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/customers/${id}`, {
+      const response = await apiFetch(`http://localhost:5000/api/customers/${id}`, {
         method: 'DELETE',
       });
 
@@ -1092,7 +1126,7 @@ const deleteCustomer = useCallback(
   const addTechnician = useCallback(
     async (tech: Omit<Technician, 'id' | 'employeeCode' | 'completedHistoricalCount'>) => {
       try {
-        const response = await fetch('http://localhost:5000/api/technicians', {
+        const response = await apiFetch('http://localhost:5000/api/technicians', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(tech),
@@ -1125,7 +1159,7 @@ const deleteCustomer = useCallback(
 
         const updatedTech = { ...currentTech, ...updates };
 
-        const response = await fetch(`http://localhost:5000/api/technicians/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/technicians/${id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(updatedTech),
@@ -1153,7 +1187,7 @@ const deleteCustomer = useCallback(
   const deleteTechnician = useCallback(
     async (id: string) => {
       try {
-        const response = await fetch(`http://localhost:5000/api/technicians/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/technicians/${id}`, {
           method: 'DELETE',
         });
 
@@ -1178,7 +1212,7 @@ const deleteCustomer = useCallback(
   const addEquipment = useCallback(
     async (eq: Omit<Equipment, 'id' | 'code'>) => {
       try {
-        const response = await fetch('http://localhost:5000/api/equipment', {
+        const response = await apiFetch('http://localhost:5000/api/equipment', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(eq),
@@ -1205,7 +1239,7 @@ const deleteCustomer = useCallback(
         const current = equipmentList.find((e) => e.id === id);
         if (!current) throw new Error('Không tìm thấy thiết bị');
 
-        const response = await fetch(`http://localhost:5000/api/equipment/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/equipment/${id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...current, ...updates }),
@@ -1233,7 +1267,7 @@ const deleteCustomer = useCallback(
         const current = equipmentList.find((e) => e.id === equipmentId);
         if (!cust || !current) throw new Error('Không tìm thấy khách hàng hoặc thiết bị');
 
-        const response = await fetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
+        const response = await apiFetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1266,7 +1300,7 @@ const deleteCustomer = useCallback(
         const current = equipmentList.find((e) => e.id === equipmentId);
         if (!current) throw new Error('Không tìm thấy thiết bị');
 
-        const response = await fetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
+        const response = await apiFetch(`http://localhost:5000/api/equipment/${equipmentId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1296,7 +1330,7 @@ const deleteCustomer = useCallback(
   const deleteEquipment = useCallback(
     async (id: string) => {
       try {
-        const response = await fetch(`http://localhost:5000/api/equipment/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/equipment/${id}`, {
           method: 'DELETE',
         });
         const result = await response.json();
@@ -1321,7 +1355,7 @@ const deleteCustomer = useCallback(
   const addAccount = useCallback(
     async (acc: Omit<UserAccount, 'id' | 'createdAt'>) => {
       try {
-        const response = await fetch('http://localhost:5000/api/users', {
+        const response = await apiFetch('http://localhost:5000/api/users', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1372,7 +1406,7 @@ const deleteCustomer = useCallback(
           password: updates.password?.trim() ? updates.password : undefined,
         };
 
-        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/users/${id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -1417,7 +1451,7 @@ const deleteCustomer = useCallback(
           throw new Error('Không tìm thấy tài khoản.');
         }
 
-        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/users/${id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -1465,7 +1499,7 @@ const deleteCustomer = useCallback(
   const deleteAccount = useCallback(
     async (id: string) => {
       try {
-        const response = await fetch(`http://localhost:5000/api/users/${id}`, {
+        const response = await apiFetch(`http://localhost:5000/api/users/${id}`, {
           method: 'DELETE',
         });
 
@@ -1512,7 +1546,7 @@ const deleteCustomer = useCallback(
 
   const markNotificationRead = useCallback(async (id: string): Promise<void> => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `http://localhost:5000/api/notifications/${encodeURIComponent(id)}/read`,
         { method: 'PUT' }
       );
@@ -1540,7 +1574,7 @@ const deleteCustomer = useCallback(
     if (!currentUser) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         'http://localhost:5000/api/notifications/read-all',
         {
           method: 'PUT',

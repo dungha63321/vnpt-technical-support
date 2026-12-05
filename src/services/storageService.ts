@@ -24,6 +24,7 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'vnpt_ka_notifications_v2',
   SESSION: 'vnpt_ka_session_v2',
   REMEMBER: 'vnpt_ka_remember_v2',
+  TOKEN: 'vnpt_ka_token_v1',
 };
 
 function safeRead<T>(key: string, fallback: T): T {
@@ -91,8 +92,27 @@ export const storageService = {
     } catch {
       // ignore
     }
+    
+  },
+  getToken: (): string | null => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.TOKEN);
+    } catch {
+      return null;
+    }
   },
 
+  saveToken: (token: string | null) => {
+    try {
+      if (token) {
+        localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      }
+    } catch {
+      // ignore
+    }
+  },
   getRememberedCredentials: (): { identifier: string; remember: boolean } => {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.REMEMBER);

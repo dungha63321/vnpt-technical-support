@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { connectDatabase } from './config/database';
+import { authenticateToken } from './middleware/auth';
 import customersRouter from './routes/customers';
 import techniciansRouter from './routes/technicians';
 import equipmentRouter from './routes/equipment';
@@ -22,12 +23,12 @@ app.use(cors());
 app.use(express.json());
 
 // API quan ly khach hang
-app.use('/api/customers', customersRouter);
-app.use('/api/technicians', techniciansRouter);
-app.use('/api/equipment', equipmentRouter);
-app.use('/api/tickets', ticketsRouter);
+app.use('/api/customers', authenticateToken, customersRouter);
+app.use('/api/technicians', authenticateToken, techniciansRouter);
+app.use('/api/equipment', authenticateToken, equipmentRouter);
+app.use('/api/tickets', authenticateToken, ticketsRouter);
 app.use('/api/users', usersRouter);
-app.use('/api/notifications', notificationsRouter);
+app.use('/api/notifications', authenticateToken, notificationsRouter);
 
 // API kiem tra backend va SQL Server
 app.get('/api/health', async (_req, res) => {

@@ -1,7 +1,9 @@
 
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { connectDatabase, sql } from '../config/database';
+import { authenticateToken, authorizeRoles } from '../middleware/auth';
 
 const router = Router();
 
@@ -21,7 +23,7 @@ function mapUser(row: any) {
 }
 
 // Lấy danh sách tài khoản
-router.get('/', async (_req, res) => {
+router.get('/', authenticateToken, authorizeRoles('admin'), async (_req, res) => {
   try {
     const pool = await connectDatabase();
     const result = await pool.request().query(`
@@ -89,7 +91,28 @@ router.post('/login', async (req, res) => {
       return;
     }
 
-    res.json({ success: true, data: mapUser(user) });
+      const secret = process.env.JWT_SECRET;
+
+    if (!secret) {
+      throw new Error('Chua cau hinh JWT_SECRET trong file .env');
+    }
+
+    const token = jwt.sign(
+  {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    linkedEntityId: user.linkedEntityId || null,
+  },
+  secret,
+  { expiresIn: '1d' }
+);
+
+    res.json({
+      success: true,
+      data: mapUser(user),
+      token,
+    });
   } catch (error) {
     console.error('Loi dang nhap:', error);
     res.status(500).json({ success: false, message: 'Khong the dang nhap' });
@@ -247,7 +270,7 @@ router.post('/register', async (req, res) => {
 
 
 // Thêm tài khoản
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const { username, fullName, email, password, role, status, linkedEntityId, avatarUrl } = req.body;
 
@@ -308,7 +331,7 @@ router.post('/', async (req, res) => {
 });
 
 // Cập nhật tài khoản
-router.put('/:id', async (req, res) => {
+router.put('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const { username, fullName, email, password, role, status, linkedEntityId, avatarUrl } = req.body;
 
@@ -376,7 +399,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // Xóa tài khoản
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
     const pool = await connectDatabase();
     const result = await pool.request()
