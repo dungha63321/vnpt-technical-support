@@ -22,11 +22,13 @@ async function apiFetch(
   init: RequestInit = {}
 ): Promise<Response> {
   const token = storageService.getToken();
-  const headers = new Headers(init.headers);
+ const headers = new Headers(init.headers);
 
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
+headers.set('ngrok-skip-browser-warning', 'true');
+
+if (token) {
+  headers.set('Authorization', `Bearer ${token}`);
+}
 
   const url =
     typeof input === 'string'
